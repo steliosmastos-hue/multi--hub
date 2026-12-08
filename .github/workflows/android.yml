@@ -38,9 +38,12 @@ jobs:
       - name: Build debug APK
         run: gradle :app:assembleDebug
 
+      - name: Rename APK for distribution
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/FoldMultiHub-PRO.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FoldMultiHub-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: FoldMultiHub-PRO
+          path: app/build/outputs/apk/debug/FoldMultiHub-PRO.apk
           if-no-files-found: error
