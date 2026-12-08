@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
                                         TextButton(enabled = firstPkg.isNotBlank() && secondPkg.isNotBlank() && firstPkg != secondPkg, onClick = {
                                             val firstLabel = apps.firstOrNull { it.packageName == firstPkg }?.label ?: "Εφαρμογή 1"
                                             val secondLabel = apps.firstOrNull { it.packageName == secondPkg }?.label ?: "Εφαρμογή 2"
-                                            data.addWorkspace(Workspace("$"+"firstLabel + $"+ "secondLabel", firstPkg, secondPkg))
+                                            data.addWorkspace(Workspace("$firstLabel + $secondLabel", firstPkg, secondPkg))
                                             refresh++
                                             showPairPicker = false
                                         }) { Text("Αποθήκευση") }
