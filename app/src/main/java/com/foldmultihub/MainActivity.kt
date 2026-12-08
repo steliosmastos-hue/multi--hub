@@ -2,12 +2,14 @@ package com.foldmultihub
 
 import android.app.ActivityOptions
 import android.content.Intent
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,9 +21,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 
 class MainActivity : ComponentActivity() {
     private lateinit var data: AppData
@@ -38,7 +42,7 @@ class MainActivity : ComponentActivity() {
         val pm = packageManager
         apps = pm.getInstalledApplications(0)
             .filter { pm.getLaunchIntentForPackage(it.packageName) != null && it.packageName != packageName }
-            .map { AppEntry(pm.getApplicationLabel(it).toString(), it.packageName) }
+            .map { AppEntry(pm.getApplicationLabel(it).toString(), it.packageName, pm.getApplicationIcon(it)) }
             .sortedBy { it.label.lowercase() }
     }
 
@@ -130,8 +134,14 @@ class MainActivity : ComponentActivity() {
                                             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                                                 items(apps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }, key = { it.packageName }) { app ->
                                                     val checked = app.packageName in favorites
-                                                    Row(Modifier.fillMaxWidth().clickable { data.setFavorite(app.packageName, !checked); refresh++ }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(app.label, Modifier.weight(1f))
+                                                    Row(Modifier.fillMaxWidth().clickable { data.setFavorite(app.packageName, !checked); refresh++ }.padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        Image(
+                                                            bitmap = remember(app.packageName) { app.icon.toBitmap(96, 96).asImageBitmap() },
+                                                            contentDescription = app.label,
+                                                            modifier = Modifier.size(38.dp)
+                                                        )
+                                                        Spacer(Modifier.width(12.dp))
+                                                        Text(app.label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
                                                         Checkbox(checked, { data.setFavorite(app.packageName, it); refresh++ })
                                                     }
                                                 }
@@ -187,7 +197,11 @@ class MainActivity : ComponentActivity() {
     private fun AppRow(app: AppEntry, panel: Color, onOpen: () -> Unit, onRemove: () -> Unit) {
         Card(colors = CardDefaults.cardColors(containerColor = panel)) {
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Apps, null, tint = MaterialTheme.colorScheme.primary)
+                Image(
+                    bitmap = remember(app.packageName) { app.icon.toBitmap(96, 96).asImageBitmap() },
+                    contentDescription = app.label,
+                    modifier = Modifier.size(42.dp)
+                )
                 Spacer(Modifier.width(10.dp))
                 Text(app.label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
                 IconButton(onClick = onRemove) { Icon(Icons.Default.Close, "Remove favorite") }
