@@ -40,6 +40,8 @@ class AppData(context: Context) {
         }
         prefs.edit().putString("workspaces", a.toString()).apply()
     }
+    fun floatingEnabled(): Boolean = prefs.getBoolean("floating_enabled", false)
+    fun setFloatingEnabled(enabled: Boolean) = prefs.edit().putBoolean("floating_enabled", enabled).apply()
     fun theme(): String = prefs.getString("theme", "neon") ?: "neon"
     fun setTheme(value: String) = prefs.edit().putString("theme", value).apply()
 }
