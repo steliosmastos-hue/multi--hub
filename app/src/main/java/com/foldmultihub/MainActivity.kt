@@ -3,6 +3,9 @@ package com.foldmultihub
 import android.app.ActivityOptions
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.ContextCompat
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,6 +44,26 @@ class MainActivity : ComponentActivity() {
             .filter { pm.getLaunchIntentForPackage(it.packageName) != null && it.packageName != packageName }
             .map { AppEntry(pm.getApplicationLabel(it).toString(), it.packageName, pm.getApplicationIcon(it)) }
             .sortedBy { it.label.lowercase() }
+    }
+
+    private fun requestOverlayPermission() {
+        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+        startActivity(intent)
+    }
+
+    private fun setFloatingEnabled(enabled: Boolean) {
+        if (enabled) {
+            if (!Settings.canDrawOverlays(this)) {
+                requestOverlayPermission()
+                Toast.makeText(this, "Επίτρεψε την εμφάνιση πάνω από άλλες εφαρμογές και ενεργοποίησέ το ξανά.", Toast.LENGTH_LONG).show()
+                return
+            }
+            data.setFloatingEnabled(true)
+            ContextCompat.startForegroundService(this, Intent(this, FloatingBubbleService::class.java))
+        } else {
+            data.setFloatingEnabled(false)
+            stopService(Intent(this, FloatingBubbleService::class.java))
+        }
     }
 
     private fun launch(pkg: String) {
@@ -225,6 +248,27 @@ class MainActivity : ComponentActivity() {
                                 FilterChip(selected = data.theme() == "neon", onClick = { data.setTheme("neon"); refresh++ }, label = { Text("Neon Dark") })
                                 FilterChip(selected = data.theme() == "light", onClick = { data.setTheme("light"); refresh++ }, label = { Text("Light") })
                             }
+                            Spacer(Modifier.height(12.dp))
+                            Text("Τρόπος εμφάνισης", fontWeight = FontWeight.SemiBold)
+                            Text("Επίλεξε πώς θέλεις να ανοίγεις το Fold MultiHub.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            var floatingEnabled by remember(refresh) { mutableStateOf(data.floatingEnabled()) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Floating κουμπί")
+                                    Text("Εμφάνιση πάνω από άλλες εφαρμογές", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = floatingEnabled, onCheckedChange = { enabled ->
+                                    if (enabled && !Settings.canDrawOverlays(this@MainActivity)) {
+                                        requestOverlayPermission()
+                                        Toast.makeText(this@MainActivity, "Δώσε άδεια εμφάνισης πάνω από άλλες εφαρμογές και δοκίμασε ξανά.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        setFloatingEnabled(enabled)
+                                        floatingEnabled = enabled
+                                        refresh++
+                                    }
+                                })
+                            }
+                            Text(if (floatingEnabled) "Ενεργό: Floating κουμπί" else "Ενεργό: Μενού μέσα στην εφαρμογή", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                             Spacer(Modifier.height(12.dp))
                             Text("Διπλή οθόνη")
                             Text("Επίλεξε δύο εφαρμογές στην καρτέλα Workspaces και πάτησε Εκκίνηση. Η τελική διάταξη παραθύρων ελέγχεται από το Android και το One UI.", color = MaterialTheme.colorScheme.onSurfaceVariant)
