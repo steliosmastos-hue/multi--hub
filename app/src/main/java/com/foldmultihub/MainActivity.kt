@@ -2,10 +2,7 @@ package com.foldmultihub
 
 import android.app.ActivityOptions
 import android.content.Intent
-import android.graphics.drawable.Drawable
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,7 +46,7 @@ class MainActivity : ComponentActivity() {
     private fun launch(pkg: String) {
         val intent = packageManager.getLaunchIntentForPackage(pkg)
         if (intent == null) Toast.makeText(this, "Η εφαρμογή δεν είναι διαθέσιμη", Toast.LENGTH_SHORT).show()
-        else { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent) }
+        else { startActivity(intent) }
     }
 
     private fun launchPair(a: String, b: String) {
@@ -59,24 +56,14 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Δεν βρέθηκαν και οι δύο εφαρμογές", Toast.LENGTH_SHORT).show()
             return
         }
-        // Android may honor LAUNCH_ADJACENT only when the system allows multi-window.
-        first.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
-        second.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+        // Android/Samsung controls whether the second task can be placed adjacent.
         try {
-            startActivity(first, ActivityOptions.makeBasic().toBundle())
+            startActivity(first)
+            second.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
             startActivity(second, ActivityOptions.makeBasic().toBundle())
         } catch (_: Exception) {
-            Toast.makeText(this, "Άνοιξε τη δεύτερη εφαρμογή από τα Πρόσφατα για Split Screen.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Άνοιξε τις Πρόσφατες εφαρμογές και επίλεξε Διαχωρισμένη οθόνη.", Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun enableBubble() {
-        if (!Settings.canDrawOverlays(this)) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            return
-        }
-        startForegroundService(Intent(this, FloatingBubbleService::class.java))
-        Toast.makeText(this, "Το Floating κουμπί ενεργοποιήθηκε", Toast.LENGTH_SHORT).show()
     }
 
     @Composable
@@ -84,6 +71,13 @@ class MainActivity : ComponentActivity() {
         var tab by remember { mutableStateOf(0) }
         var refresh by remember { mutableIntStateOf(0) }
         var showPicker by remember { mutableStateOf(false) }
+        var menuExpanded by remember { mutableStateOf(false) }
+        var showHelp by remember { mutableStateOf(false) }
+        var showPairPicker by remember { mutableStateOf(false) }
+        var firstPkg by remember { mutableStateOf("") }
+        var secondPkg by remember { mutableStateOf("") }
+        var firstExpanded by remember { mutableStateOf(false) }
+        var secondExpanded by remember { mutableStateOf(false) }
         val favorites = remember(refresh) { data.favorites() }
         val workspaces = remember(refresh) { data.workspaces() }
         val dark = data.theme() != "light"
@@ -98,9 +92,15 @@ class MainActivity : ComponentActivity() {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Column {
                             Text("FOLD MULTIHUB", fontSize = 22.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-                            Text("FLOATING • MULTITASKING", fontSize = 10.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("MULTITASKING • SPLIT SCREEN", fontSize = 10.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { enableBubble() }) { Icon(Icons.Default.BubbleChart, "Floating bubble") }
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, "Μενού") }
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Οδηγίες διπλής οθόνης") }, onClick = { menuExpanded = false; showHelp = true })
+                                DropdownMenuItem(text = { Text("Ρυθμίσεις") }, onClick = { menuExpanded = false; tab = 2 })
+                            }
+                        }
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,8 +112,7 @@ class MainActivity : ComponentActivity() {
                     when (tab) {
                         0 -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { enableBubble() }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.BubbleChart, null); Spacer(Modifier.width(6.dp)); Text("Floating") }
-                                OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Add, null); Text("Προσθήκη") }
+                                OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Προσθήκη εφαρμογών") }
                             }
                             Spacer(Modifier.height(12.dp))
                             Text("Οι εφαρμογές μου", fontWeight = FontWeight.Bold)
@@ -123,6 +122,52 @@ class MainActivity : ComponentActivity() {
                                 items(favApps, key = { it.packageName }) { app ->
                                     AppRow(app, panel, onOpen = { launch(app.packageName) }, onRemove = { data.setFavorite(app.packageName, false); refresh++ })
                                 }
+                            }
+                            if (showPairPicker) {
+                                AlertDialog(
+                                    onDismissRequest = { showPairPicker = false },
+                                    title = { Text("Δημιουργία συνδυασμού") },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Box {
+                                                OutlinedButton(onClick = { firstExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                                    Text("1η εφαρμογή: " + (apps.firstOrNull { it.packageName == firstPkg }?.label ?: "Επιλογή εφαρμογής"))
+                                                }
+                                                DropdownMenu(expanded = firstExpanded, onDismissRequest = { firstExpanded = false }) {
+                                                    apps.forEach { app -> DropdownMenuItem(text = { Text(app.label) }, onClick = { firstPkg = app.packageName; firstExpanded = false }) }
+                                                }
+                                            }
+                                            Box {
+                                                OutlinedButton(onClick = { secondExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                                    Text("2η εφαρμογή: " + (apps.firstOrNull { it.packageName == secondPkg }?.label ?: "Επιλογή εφαρμογής"))
+                                                }
+                                                DropdownMenu(expanded = secondExpanded, onDismissRequest = { secondExpanded = false }) {
+                                                    apps.filter { it.packageName != firstPkg }.forEach { app -> DropdownMenuItem(text = { Text(app.label) }, onClick = { secondPkg = app.packageName; secondExpanded = false }) }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(enabled = firstPkg.isNotBlank() && secondPkg.isNotBlank() && firstPkg != secondPkg, onClick = {
+                                            val firstLabel = apps.firstOrNull { it.packageName == firstPkg }?.label ?: "Εφαρμογή 1"
+                                            val secondLabel = apps.firstOrNull { it.packageName == secondPkg }?.label ?: "Εφαρμογή 2"
+                                            data.addWorkspace(Workspace("$"+"firstLabel + $"+ "secondLabel", firstPkg, secondPkg))
+                                            refresh++
+                                            showPairPicker = false
+                                        }) { Text("Αποθήκευση") }
+                                    },
+                                    dismissButton = { TextButton(onClick = { showPairPicker = false }) { Text("Άκυρο") } }
+                                )
+                            }
+                            if (showHelp) {
+                                AlertDialog(
+                                    onDismissRequest = { showHelp = false },
+                                    title = { Text("Άνοιγμα δύο εφαρμογών μαζί") },
+                                    text = {
+                                        Text("1. Δημιούργησε έναν συνδυασμό με δύο εφαρμογές στην καρτέλα Workspaces.\n\n2. Πάτησε το ▶ για να δοκιμάσεις την εκκίνηση δίπλα-δίπλα.\n\n3. Αν ανοίξει μόνο μία εφαρμογή: άνοιξε τις Πρόσφατες εφαρμογές, πάτησε το εικονίδιο της πρώτης εφαρμογής και επίλεξε «Άνοιγμα σε προβολή διαχωρισμένης οθόνης» (Open in split screen view). Έπειτα επίλεξε τη δεύτερη εφαρμογή.\n\nΗ δυνατότητα εξαρτάται από το One UI και από το αν κάθε εφαρμογή υποστηρίζει πολλαπλά παράθυρα.")
+                                    },
+                                    confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Κατάλαβα") } }
+                                )
                             }
                             if (showPicker) {
                                 AlertDialog(onDismissRequest = { showPicker = false },
@@ -155,10 +200,10 @@ class MainActivity : ComponentActivity() {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 Text("Αποθηκευμένοι συνδυασμοί", fontWeight = FontWeight.Bold)
                                 TextButton(onClick = {
-                                    val f = apps.filter { it.packageName in favorites }
-                                    if (f.size < 2) Toast.makeText(this@MainActivity, "Χρειάζονται τουλάχιστον 2 αγαπημένες εφαρμογές", Toast.LENGTH_SHORT).show()
-                                    else { data.addWorkspace(Workspace("${f[0].label} + ${f[1].label}", f[0].packageName, f[1].packageName)); refresh++ }
-                                }) { Text("Νέος") }
+                                    firstPkg = ""
+                                    secondPkg = ""
+                                    showPairPicker = true
+                                }) { Text("Νέος συνδυασμός") }
                             }
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(workspaces, key = { it.name }) { w ->
@@ -181,11 +226,10 @@ class MainActivity : ComponentActivity() {
                                 FilterChip(selected = data.theme() == "light", onClick = { data.setTheme("light"); refresh++ }, label = { Text("Light") })
                             }
                             Spacer(Modifier.height(12.dp))
-                            Text("Floating κουμπί")
-                            Text("Η θέση και το μέγεθος προσαρμόζονται από το overlay. Για ενεργοποίηση απαιτείται άδεια εμφάνισης πάνω από άλλες εφαρμογές.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(12.dp))
-                            OutlinedButton(onClick = { enableBubble() }) { Text("Ενεργοποίηση Floating Bubble") }
-                            Text("Σημείωση: Η εκκίνηση σε Split Screen εξαρτάται από την έκδοση Android, τις ρυθμίσεις Samsung και την υποστήριξη κάθε εφαρμογής.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Διπλή οθόνη")
+                            Text("Επίλεξε δύο εφαρμογές στην καρτέλα Workspaces και πάτησε Εκκίνηση. Η τελική διάταξη παραθύρων ελέγχεται από το Android και το One UI.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = { showHelp = true }) { Text("Οδηγίες Split Screen") }
                         }
                     }
                 }
