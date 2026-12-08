@@ -1,10 +1,11 @@
 package com.foldmultihub
 
 import android.content.Context
+import android.graphics.drawable.Drawable
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class AppEntry(val label: String, val packageName: String)
+data class AppEntry(val label: String, val packageName: String, val icon: Drawable)
 data class Workspace(val name: String, val first: String, val second: String)
 
 class AppData(context: Context) {
